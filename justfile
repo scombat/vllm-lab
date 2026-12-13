@@ -20,6 +20,20 @@ run lab *env:
 smoke lab:
     just run {{lab}} -e PAYLOADS=prefill -e "'CONCURRENCY=1 4 16'"
 
+# Copy the runs of a piece from the bucket to results/raw/ (not committed).
+fetch lab:
+    hf buckets sync hf://buckets/{{bucket}}/{{lab}} results/raw/{{lab}} --exclude server.log
+
+# Table and charts from some runs of a piece (later runs win), into results/<piece>/.
+# e.g. just results 02-inference-limits 20261213-1145 20261213-2030
+results lab +runs:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    runs=$(for r in {{runs}}; do echo results/raw/{{lab}}/$r; done)
+    mkdir -p results/{{lab}}
+    python3 common/report.py $runs > results/{{lab}}/summary.md
+    uv run -q --with matplotlib python3 common/plot.py results/{{lab}} $runs
+
 # Inside the job: start vLLM and the probe, replay every payload at every
 # level, write the report; everything lands in the bucket.
 job lab:

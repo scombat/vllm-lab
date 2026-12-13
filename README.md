@@ -24,10 +24,14 @@ justfile                  # every command: `just` lists them
 common/
   workloads.py            # builds the WildChat payload
   probe.py                # samples nvidia-smi and vLLM /metrics during the bench
+  results.py              # loads the runs of a piece (shared by the two below)
   report.py               # one Markdown table per payload
+  plot.py                 # the charts of a piece, as SVG
 02-inference-limits/
   serve.args              # vLLM flags of the piece
   lab.env                 # model, payloads, concurrency levels
+results/
+  02-inference-limits/    # summary.md and charts of the runs a piece uses
 ```
 
 The diff between two pieces' `serve.args` is exactly the optimization a piece adds.
@@ -46,7 +50,10 @@ You need a Hugging Face account with Jobs access (paid per minute), the
 
 Each run writes to `<bucket>/<piece>/<UTC date>/`: the settings used, the server log, one
 `vllm bench serve` result per level, the probe samples and `summary.md`. Copy them back with
-`hf buckets sync hf://buckets/<your-username>/vllm-lab-results ./results`.
+`just fetch 02-inference-limits` (into `results/raw/`, not committed), then build the table and
+charts from the runs you keep, later runs replacing the levels they measured again:
+`just results 02-inference-limits <run> [<run> ...]`. Any level can be overridden for one run, e.g.
+`just run 02-inference-limits -e PAYLOADS=decode -e "'CONCURRENCY=256 512'"`.
 
 ## License
 
