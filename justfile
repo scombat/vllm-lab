@@ -28,14 +28,14 @@ job lab:
     source {{lab}}/lab.env
     out=/results/{{lab}}/$(date -u +%Y%m%d-%H%M) && mkdir -p "$out"
     cp {{lab}}/serve.args {{lab}}/lab.env "$out"
-    python common/workloads.py out-wildchat.jsonl
+    python3 common/workloads.py out-wildchat.jsonl
     vllm serve "$MODEL" $(cat {{lab}}/serve.args) > "$out/server.log" 2>&1 &
     until curl -sf localhost:8000/health > /dev/null; do sleep 5; done
-    python common/probe.py "$out/probe.jsonl" &
+    python3 common/probe.py "$out/probe.jsonl" &
     for payload in $PAYLOADS; do
       for c in $CONCURRENCY; do just bench "$out" "$MODEL" "$payload" "$c"; done
     done
-    python common/report.py "$out" > "$out/summary.md"
+    python3 common/report.py "$out" > "$out/summary.md"
     cat "$out/summary.md"
 
 # One load level: `c` requests in flight, 10 rounds of them.

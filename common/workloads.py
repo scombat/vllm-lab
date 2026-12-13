@@ -1,6 +1,6 @@
 """Builds the WildChat payload: a fixed sample of real first user turns.
 
-    python common/workloads.py out/wildchat.jsonl
+    python3 common/workloads.py out/wildchat.jsonl
 
 Same revision, same seed, same sample on every run: every piece replays exactly
 the same requests. The prefill and decode payloads need no file: they are

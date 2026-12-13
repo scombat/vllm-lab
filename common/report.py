@@ -1,6 +1,6 @@
 """Turns the results of a run into one Markdown table per payload.
 
-    python common/report.py out/02-inference-limits/<run> > summary.md
+    python3 common/report.py out/02-inference-limits/<run> > summary.md
 
 Reads the `vllm bench serve` result of each level (<payload>-c<n>.json), when
 each level ran (levels.jsonl) and the probe samples taken meanwhile (probe.jsonl).

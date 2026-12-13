@@ -1,6 +1,6 @@
 """Samples the GPU and vLLM every few seconds while the bench runs.
 
-    python common/probe.py out/probe.jsonl &
+    python3 common/probe.py out/probe.jsonl &
 
 One JSON line per sample: the time, a few nvidia-smi readings and the vLLM
 gauges and counters we report on (KV cache, preemptions, prefix cache, queue).
