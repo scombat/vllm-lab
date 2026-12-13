@@ -5,6 +5,7 @@
 throughput.svg  output tokens/s per concurrency level, one line per payload
 latency.svg     TTFT p95 and TPOT p95 per concurrency level, with the SLOs
 goodput.svg     requests/s served, and served within the SLOs
+roofline.svg    the GPU roofline with the measured decode and prefill points
 """
 
 import sys
@@ -72,3 +73,36 @@ for p in payloads:
 axes(ax, "requests/s")
 ax.legend(fontsize="small")
 save(fig, "goodput.svg")
+
+# Roofline of the GPU, with the measured points placed on it. Rough model: a forward
+# pass reads every weight once (2 bytes each in BF16) and does 2 FLOP per weight per
+# token, ignoring attention and the KV cache.
+#   decode at c requests: c tokens per weight read, so c FLOP/byte;
+#   one prefill of n tokens (c=1): n FLOP/byte, done in the median TTFT.
+GPU = {"name": "A10G", "flops": 125e12, "bandwidth": 600e9}  # FP16 dense, AWS Builder Center
+PARAMS = {"Qwen/Qwen2.5-1.5B-Instruct": 1.54e9}
+PREFILL_TOKENS = 2000  # same as the prefill payload in `just bench`
+
+params = PARAMS[levels[0]["model_id"]]
+ridge = GPU["flops"] / GPU["bandwidth"]
+fig, ax = plt.subplots(figsize=(7, 4.5))
+x = [0.5, ridge, 10_000]
+ax.plot(x, [min(GPU["flops"], i * GPU["bandwidth"]) / 1e12 for i in x], color="black", label=f"{GPU['name']} roofline")
+ax.axvline(ridge, color="grey", linestyle=":", label=f"ridge point ({ridge:.0f} FLOP/byte)")
+decode = [lvl for lvl in levels if lvl["payload"] == "decode"]
+running = [max(s.get("vllm:num_requests_running", 0) for s in lvl["probe"]) or lvl["max_concurrency"] for lvl in decode]
+ax.plot(running, [2 * params * lvl["output_throughput"] / 1e12 for lvl in decode],
+        "o-", color=COLORS["decode"], label="decode, measured (c requests running)")
+first = next((lvl for lvl in levels if lvl["payload"] == "prefill" and lvl["max_concurrency"] == 1), None)
+if first:
+    tflops = 2 * params * PREFILL_TOKENS / (first["median_ttft_ms"] / 1000) / 1e12
+    ax.plot([PREFILL_TOKENS], [tflops], "s", color=COLORS["prefill"], label=f"prefill of {PREFILL_TOKENS} tokens, measured")
+ax.set_xscale("log")
+ax.set_yscale("log")
+ax.xaxis.set_major_formatter(PLAIN)
+ax.yaxis.set_major_formatter(PLAIN)
+ax.set_xlabel("arithmetic intensity (FLOP/byte)")
+ax.set_ylabel("TFLOP/s")
+ax.grid(alpha=0.3, which="both")
+ax.legend(fontsize="small", loc="lower right")
+save(fig, "roofline.svg")
