@@ -74,16 +74,27 @@ axes(ax, "requests/s")
 ax.legend(fontsize="small")
 save(fig, "goodput.svg")
 
-# Roofline of the GPU, with the measured points placed on it. Rough model: a forward
-# pass reads every weight once (2 bytes each in BF16) and does 2 FLOP per weight per
-# token, ignoring attention and the KV cache.
-#   decode at c requests: c tokens per weight read, so c FLOP/byte;
-#   one prefill of n tokens (c=1): n FLOP/byte, done in the median TTFT.
+# Roofline of the GPU, with the measured points placed on it. Model: a forward pass
+# does 2 FLOP per weight per token (attention FLOPs ignored) and reads every weight
+# once (2 bytes in BF16), plus the KV cache of each request in the batch.
+#   decode, B requests: i = 2N.B / (2N + B.M_kv), M_kv = KV cache read per request
+#   and step, at the payload's average context (input + half the output);
+#   one prefill of n tokens (c=1): about n FLOP/byte, done in the median TTFT.
 GPU = {"name": "A10G", "flops": 125e12, "bandwidth": 600e9}  # FP16 dense, AWS Builder Center
-PARAMS = {"Qwen/Qwen2.5-1.5B-Instruct": 1.54e9}
+MODELS = {  # parameters, and KV cache bytes per token: 2 (K, V) x layers x KV heads x head dim x 2 bytes
+    "Qwen/Qwen2.5-1.5B-Instruct": {"params": 1.54e9, "kv_per_token": 2 * 28 * 2 * 128 * 2},
+}
 PREFILL_TOKENS = 2000  # same as the prefill payload in `just bench`
+DECODE_CONTEXT = 200 + 1000 / 2  # decode payload: 200 in, 1000 out, so 700 tokens on average
 
-params = PARAMS[levels[0]["model_id"]]
+model = MODELS[levels[0]["model_id"]]
+params, kv = model["params"], model["kv_per_token"] * DECODE_CONTEXT
+
+
+def intensity(batch):
+    return 2 * params * batch / (2 * params + batch * kv)
+
+
 ridge = GPU["flops"] / GPU["bandwidth"]
 fig, ax = plt.subplots(figsize=(7, 4.5))
 x = [0.5, ridge, 10_000]
@@ -91,8 +102,8 @@ ax.plot(x, [min(GPU["flops"], i * GPU["bandwidth"]) / 1e12 for i in x], color="b
 ax.axvline(ridge, color="grey", linestyle=":", label=f"ridge point ({ridge:.0f} FLOP/byte)")
 decode = [lvl for lvl in levels if lvl["payload"] == "decode"]
 running = [max(s.get("vllm:num_requests_running", 0) for s in lvl["probe"]) or lvl["max_concurrency"] for lvl in decode]
-ax.plot(running, [2 * params * lvl["output_throughput"] / 1e12 for lvl in decode],
-        "o-", color=COLORS["decode"], label="decode, measured (c requests running)")
+ax.plot([intensity(b) for b in running], [2 * params * lvl["output_throughput"] / 1e12 for lvl in decode],
+        "o-", color=COLORS["decode"], label="decode, measured (1 to 256 requests running)")
 first = next((lvl for lvl in levels if lvl["payload"] == "prefill" and lvl["max_concurrency"] == 1), None)
 if first:
     tflops = 2 * params * PREFILL_TOKENS / (first["median_ttft_ms"] / 1000) / 1e12
