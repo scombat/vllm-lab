@@ -44,7 +44,7 @@ bench out model payload c:
     set -euo pipefail
     start=$(date +%s)
     vllm bench serve --model {{model}} --max-concurrency {{c}} --num-prompts {{c}}0 \
-      --seed 42 --goodput ttft:1000 tpot:50 --percentile-metrics ttft,tpot,itl,e2el \
+      --seed 42 --temperature 0 --goodput ttft:1000 tpot:50 --percentile-metrics ttft,tpot,itl,e2el \
       --metric-percentiles 50,95,99 --save-result --result-dir {{out}} \
-      --result-filename {{payload}}-c{{c}}.json {{ if payload == "wildchat" { "--dataset-name custom --dataset-path out-wildchat.jsonl" } else if payload == "prefill" { "--dataset-name random --random-input-len 2000 --random-output-len 100" } else { "--dataset-name random --random-input-len 200 --random-output-len 1000" } }}
+      --result-filename {{payload}}-c{{c}}.json {{ if payload == "wildchat" { "--dataset-name custom --dataset-path out-wildchat.jsonl --custom-output-len 1024" } else if payload == "prefill" { "--dataset-name random --random-input-len 2000 --random-output-len 100" } else { "--dataset-name random --random-input-len 200 --random-output-len 1000" } }}
     echo "{\"file\": \"{{payload}}-c{{c}}\", \"start\": $start, \"end\": $(date +%s)}" >> {{out}}/levels.jsonl
