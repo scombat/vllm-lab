@@ -20,3 +20,7 @@ time, each one measured.
 ## Status
 
 Empty for now: the bench comes with piece 2.
+
+## License
+
+[MIT](LICENSE), like the code of the blog.
