@@ -1,0 +1,50 @@
+# vLLM lab: `just` lists the recipes. Each piece is a folder of settings
+# (serve.args, lab.env); the recipes are the same for every piece.
+# Setup (README): copy .env.example to .env and set LAB_BUCKET.
+
+set dotenv-load
+
+image := "vllm/vllm-openai:v0.35.0"  # pinned for the whole series
+repo := "https://codeload.github.com/scombat/vllm-lab/tar.gz/main"
+bucket := env("LAB_BUCKET", "")  # your Hugging Face bucket for the results
+
+# Launch a piece on a Hugging Face A10G (paid, ~1 $/h, stops at the timeout).
+run lab *env:
+    @test -n "{{bucket}}" || { echo "Set LAB_BUCKET in .env (see README)"; exit 1; }
+    hf jobs run --flavor a10g-small --timeout 2h --secrets HF_TOKEN \
+      -v hf://buckets/{{bucket}}:/results {{env}} {{image}} \
+      bash -c "pip install -q rust-just datasets && curl -sL {{repo}} | tar xz \
+      && cd vllm-lab-main && just job {{lab}}"
+
+# A short run to check the whole chain: one payload, three levels (~10 min).
+smoke lab:
+    just run {{lab}} -e PAYLOADS=prefill -e "'CONCURRENCY=1 4 16'"
+
+# Inside the job: start vLLM and the probe, replay every payload at every
+# level, write the report; everything lands in the bucket.
+job lab:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source {{lab}}/lab.env
+    out=/results/{{lab}}/$(date -u +%Y%m%d-%H%M) && mkdir -p "$out"
+    cp {{lab}}/serve.args {{lab}}/lab.env "$out"
+    python common/workloads.py out-wildchat.jsonl
+    vllm serve "$MODEL" $(cat {{lab}}/serve.args) > "$out/server.log" 2>&1 &
+    until curl -sf localhost:8000/health > /dev/null; do sleep 5; done
+    python common/probe.py "$out/probe.jsonl" &
+    for payload in $PAYLOADS; do
+      for c in $CONCURRENCY; do just bench "$out" "$MODEL" "$payload" "$c"; done
+    done
+    python common/report.py "$out" > "$out/summary.md"
+    cat "$out/summary.md"
+
+# One load level: `c` requests in flight, 10 rounds of them.
+bench out model payload c:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    start=$(date +%s)
+    vllm bench serve --model {{model}} --max-concurrency {{c}} --num-prompts {{c}}0 \
+      --seed 42 --goodput ttft:1000 tpot:50 --percentile-metrics ttft,tpot,itl,e2el \
+      --metric-percentiles 50,95,99 --save-result --result-dir {{out}} \
+      --result-filename {{payload}}-c{{c}}.json {{ if payload == "wildchat" { "--dataset-name custom --dataset-path out-wildchat.jsonl" } else if payload == "prefill" { "--dataset-name random --random-input-len 2000 --random-output-len 100" } else { "--dataset-name random --random-input-len 200 --random-output-len 1000" } }}
+    echo "{\"file\": \"{{payload}}-c{{c}}\", \"start\": $start, \"end\": $(date +%s)}" >> {{out}}/levels.jsonl
