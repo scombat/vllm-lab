@@ -15,7 +15,8 @@ time, each one measured.
 - Reference models: `Qwen/Qwen2.5-1.5B-Instruct`, then `Qwen/Qwen3-8B` from the memory piece on.
 - Workloads: a fixed sample of `allenai/WildChat-1M` (pinned revision and seed, pulled at job
   start, no data in this repository), a prefill-heavy one (~2000 in / 100 out) and a
-  decode-heavy one (~200 in / 1000 out).
+  decode-heavy one (~200 in / 1000 out). The memory piece adds a shared-prefix one (5 prefixes
+  of 1536 tokens, 256 more per request, 128 out).
 
 ## Layout
 
@@ -30,6 +31,8 @@ common/
 02-inference-limits/
   serve.args              # vLLM flags of the piece
   lab.env                 # model, payloads, concurrency levels
+03-memory-baseline/       # Qwen3-8B with the flags of piece 2
+03-memory/                # the same, prefix caching on
 results/
   02-inference-limits/    # summary.md and charts of the runs a piece uses
 ```
@@ -46,7 +49,7 @@ You need a Hugging Face account with Jobs access (paid per minute), the
 2. Copy `.env.example` to `.env` and set `LAB_BUCKET` to `<your-username>/vllm-lab-results`.
 3. Check the chain with a short run (one payload, three levels, about 10 minutes):
    `just smoke 02-inference-limits`.
-4. Run a whole piece: `just run 02-inference-limits` (stops at the 2 h timeout at most).
+4. Run a whole piece: `just run 02-inference-limits` (stops after `LAB_TIMEOUT`, 4 h by default).
 
 Each run writes to `<bucket>/<piece>/<UTC date>/`: the settings used, the server log, one
 `vllm bench serve` result per level, the probe samples and `summary.md`. Copy them back with

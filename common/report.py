@@ -15,6 +15,11 @@ def mean(samples, key):
     return sum(s[key] for s in samples) / len(samples)
 
 
+def hit_rate(counters):
+    queries = counters.get("vllm:prefix_cache_queries_total")
+    return 100 * counters["vllm:prefix_cache_hits_total"] / queries if queries else None
+
+
 COLUMNS = [  # header, how to read it from a level
     ("c", lambda r: r["max_concurrency"]),
     ("TTFT p95 (ms)", lambda r: r["p95_ttft_ms"]),
@@ -26,6 +31,8 @@ COLUMNS = [  # header, how to read it from a level
     ("out tok/s", lambda r: r["output_throughput"]),
     ("running max", lambda r: max(s.get("vllm:num_requests_running", 0) for s in r["probe"])),
     ("KV cache max (%)", lambda r: 100 * max(s.get("vllm:kv_cache_usage_perc", 0) for s in r["probe"])),
+    ("preemptions", lambda r: r["counters"].get("vllm:num_preemptions_total")),
+    ("prefix hits (%)", lambda r: hit_rate(r["counters"])),
     ("GPU (%)", lambda r: mean(r["probe"], "utilization.gpu")),
     ("power (W)", lambda r: mean(r["probe"], "power.draw")),
 ]
