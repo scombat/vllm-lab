@@ -33,7 +33,7 @@ colors = dict(zip(budgets, COLORS))
 
 def save(fig, name):
     fig.tight_layout()
-    fig.savefig(out / name)
+    fig.savefig(out / name, dpi=150)
     plt.close(fig)
 
 
@@ -47,7 +47,8 @@ def over_time(name, traces):
         for at in arrivals:
             ax.axvline(at - zero, color="grey", linewidth=0.8, linestyle=":")
         for times in streams:
-            ax.plot(*zip(*((t - zero, ms) for t, ms in gaps(times))), ".", color=colors[budget], markersize=2)
+            ax.plot(*zip(*((t - zero, ms) for t, ms in gaps(times))), ".", color=colors[budget], markersize=2,
+                    rasterized=True)  # tens of thousands of points: a bitmap inside the SVG
         ax.set_ylabel(f"ITL (ms)\nbudget {budget}")
         ax.set_yscale("log")
         ax.yaxis.set_major_formatter(PLAIN)
