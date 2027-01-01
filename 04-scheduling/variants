@@ -1,0 +1,16 @@
+# One server per line: name|model|steps|vLLM flags. Steps: `decode`, a wave of
+# common/interference.py as kind:waves, `chat` (conversations alone), `mixed` (with long prompts).
+# A: what torch.compile and the CUDA graphs each bring to the decode
+a-1.5b-eager|Qwen/Qwen2.5-1.5B-Instruct|decode|--enforce-eager
+a-1.5b-compile|Qwen/Qwen2.5-1.5B-Instruct|decode|-cc.cudagraph_mode=none
+a-1.5b-standard|Qwen/Qwen2.5-1.5B-Instruct|decode|
+a-8b-eager|Qwen/Qwen3-8B|decode|--enforce-eager
+a-8b-compile|Qwen/Qwen3-8B|decode|-cc.cudagraph_mode=none
+a-8b-standard|Qwen/Qwen3-8B|decode|
+# B and C: the token budget. b512-nograph: no CUDA graph on mixed passes, like 1024 and above
+b256|Qwen/Qwen3-8B|inject:5 alone:2 mixed|--max-num-batched-tokens 256
+b512|Qwen/Qwen3-8B|inject:5 alone:2 mixed|--max-num-batched-tokens 512
+b1024|Qwen/Qwen3-8B|inject:5 alone:2 mixed|--max-num-batched-tokens 1024
+b2048|Qwen/Qwen3-8B|inject:5 alone:2 lengths:2 chat mixed|--max-num-batched-tokens 2048
+b4096|Qwen/Qwen3-8B|inject:5 alone:2 pairs:3 mixed|--max-num-batched-tokens 4096
+b512-nograph|Qwen/Qwen3-8B|inject:5 alone:2|--max-num-batched-tokens 512 -cc.cudagraph_mode=full_decode_only
