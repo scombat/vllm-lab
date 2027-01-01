@@ -75,11 +75,12 @@ job lab:
 
 # Inside the job, for a piece with a `variants` file: one server after the other.
 # A variant that fails is reported at the end and does not stop the next ones.
+# The folder carries $ONLY: jobs started in the same minute do not share one.
 sweep lab:
     #!/usr/bin/env bash
     set -euo pipefail
     source {{lab}}/lab.env
-    out={{mount}}/{{lab}}/$(date -u +%Y%m%d-%H%M) && mkdir -p "$out"
+    out={{mount}}/{{lab}}/$(date -u +%Y%m%d-%H%M)-$(echo $ONLY | tr " " _) && mkdir -p "$out"
     cp {{lab}}/* "$out"
     python3 common/workloads.py out-wildchat.jsonl Qwen/Qwen3-8B 1000
     failed=""
