@@ -5,7 +5,8 @@
 set dotenv-load
 
 image := "vllm/vllm-openai:v0.35.0"  # pinned for the whole series
-repo := "https://codeload.github.com/scombat/vllm-lab/tar.gz/main"
+ref := env("LAB_REF", "main")  # branch of the lab the job runs, to try a change before merging it
+repo := "https://codeload.github.com/scombat/vllm-lab/tar.gz/refs/heads/" + ref
 bucket := env("LAB_BUCKET", "")  # your Hugging Face bucket for the results
 timeout := env("LAB_TIMEOUT", "4h")  # a job is stopped (and no longer paid) after this
 
@@ -15,7 +16,7 @@ run lab *env:
     hf jobs run --flavor a10g-small --timeout {{timeout}} --secrets HF_TOKEN \
       -v hf://buckets/{{bucket}}:/results {{env}} {{image}} \
       bash -c "pip install -q rust-just datasets && curl -sL {{repo}} | tar xz \
-      && cd vllm-lab-main && just job {{lab}}"
+      && cd vllm-lab-* && just job {{lab}}"
 
 # A short run to check the whole chain: one payload, three levels (~10 min).
 smoke lab:
@@ -66,6 +67,7 @@ job lab:
 
 # One load level: `c` requests in flight, 10 rounds of them. Every level replays the
 # same seed, so the prefix cache is emptied first: a level never profits from the last one.
+# --ignore-eos makes `prefix` answers reach their full length; `random` sets it by itself.
 bench out model payload c:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -74,5 +76,5 @@ bench out model payload c:
     vllm bench serve --model {{model}} --max-concurrency {{c}} --num-prompts {{c}}0 \
       --seed 42 --temperature 0 --goodput ttft:1000 tpot:50 --percentile-metrics ttft,tpot,itl,e2el \
       --metric-percentiles 50,95,99 --save-result --result-dir {{out}} \
-      --result-filename {{payload}}-c{{c}}.json {{ if payload == "wildchat" { "--dataset-name custom --dataset-path out-wildchat.jsonl --custom-output-len 1024" } else if payload == "prefix" { "--dataset-name prefix_repetition --prefix-repetition-num-prefixes 5 --prefix-repetition-prefix-len 1536 --prefix-repetition-suffix-len 256 --prefix-repetition-output-len 128" } else if payload == "prefill" { "--dataset-name random --random-input-len 2000 --random-output-len 100" } else { "--dataset-name random --random-input-len 200 --random-output-len 1000" } }}
+      --result-filename {{payload}}-c{{c}}.json {{ if payload == "wildchat" { "--dataset-name custom --dataset-path out-wildchat.jsonl --custom-output-len 1024" } else if payload == "prefix" { "--dataset-name prefix_repetition --prefix-repetition-num-prefixes 5 --prefix-repetition-prefix-len 1536 --prefix-repetition-suffix-len 256 --prefix-repetition-output-len 128 --ignore-eos" } else if payload == "prefill" { "--dataset-name random --random-input-len 2000 --random-output-len 100" } else { "--dataset-name random --random-input-len 200 --random-output-len 1000" } }}
     echo "{\"file\": \"{{payload}}-c{{c}}\", \"start\": $start, \"end\": $(date +%s)}" >> {{out}}/levels.jsonl
