@@ -35,6 +35,16 @@ results lab +runs:
     python3 common/report.py $runs > results/{{lab}}/summary.md
     uv run -q --with matplotlib python3 common/plot.py results/{{lab}} $runs
 
+# One payload of several runs on the same chart, into results/<lab>/compare-<payload>.svg.
+# e.g. just compare 03-memory prefix "off=03-memory-baseline/20270101-0130" "on=03-memory/20270101-0134"
+[positional-arguments]
+compare lab payload +runs:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    runs=()
+    for r in "${@:3}"; do runs+=("${r%%=*}=results/raw/${r#*=}"); done
+    uv run -q --with matplotlib python3 common/compare.py "results/$1/compare-$2.svg" "$2" "${runs[@]}"
+
 # Inside the job: start vLLM and the probe, replay every payload at every
 # level, write the report; everything lands in the bucket.
 job lab:
