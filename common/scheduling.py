@@ -16,7 +16,7 @@ from pathlib import Path
 
 SLO_TTFT, SLO_TPOT = 1000, 50  # ms, same as `just bench`
 BLOCK = 64  # tokens per KV cache block
-MIN_BLOCKS = 430  # what the heaviest load of the piece may need
+MIN_BLOCKS = 421  # the heaviest load: 8 conversations of 2024 tokens, 5 long prompts of 2100
 ITERATION = re.compile(
     r"INFO (\d\d-\d\d \d\d:\d\d:\d\d).*Iteration\((\d+)\): (\d+) context requests, (\d+) context tokens, "
     r"(\d+) generation requests, (\d+) generation tokens(?:, iteration elapsed time: ([\d.]+) ms)?"
