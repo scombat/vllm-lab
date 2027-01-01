@@ -7,11 +7,12 @@ set dotenv-load
 image := "vllm/vllm-openai:v0.35.0"  # pinned for the whole series
 repo := "https://codeload.github.com/scombat/vllm-lab/tar.gz/main"
 bucket := env("LAB_BUCKET", "")  # your Hugging Face bucket for the results
+timeout := env("LAB_TIMEOUT", "4h")  # a job is stopped (and no longer paid) after this
 
 # Launch a piece on a Hugging Face A10G (paid, ~1 $/h, stops at the timeout).
 run lab *env:
     @test -n "{{bucket}}" || { echo "Set LAB_BUCKET in .env (see README)"; exit 1; }
-    hf jobs run --flavor a10g-small --timeout 2h --secrets HF_TOKEN \
+    hf jobs run --flavor a10g-small --timeout {{timeout}} --secrets HF_TOKEN \
       -v hf://buckets/{{bucket}}:/results {{env}} {{image}} \
       bash -c "pip install -q rust-just datasets && curl -sL {{repo}} | tar xz \
       && cd vllm-lab-main && just job {{lab}}"
@@ -43,6 +44,7 @@ job lab:
     out=/results/{{lab}}/$(date -u +%Y%m%d-%H%M) && mkdir -p "$out"
     cp {{lab}}/serve.args {{lab}}/lab.env "$out"
     python3 common/workloads.py out-wildchat.jsonl
+    export VLLM_SERVER_DEV_MODE=1  # opens /reset_prefix_cache; the port never leaves the job
     vllm serve "$MODEL" $(cat {{lab}}/serve.args) > "$out/server.log" 2>&1 &
     until curl -sf localhost:8000/health > /dev/null; do sleep 5; done
     python3 common/probe.py "$out/probe.jsonl" &
@@ -52,13 +54,15 @@ job lab:
     python3 common/report.py "$out" > "$out/summary.md"
     cat "$out/summary.md"
 
-# One load level: `c` requests in flight, 10 rounds of them.
+# One load level: `c` requests in flight, 10 rounds of them. Every level replays the
+# same seed, so the prefix cache is emptied first: a level never profits from the last one.
 bench out model payload c:
     #!/usr/bin/env bash
     set -euo pipefail
+    curl -sf -X POST localhost:8000/reset_prefix_cache && echo
     start=$(date +%s)
     vllm bench serve --model {{model}} --max-concurrency {{c}} --num-prompts {{c}}0 \
       --seed 42 --temperature 0 --goodput ttft:1000 tpot:50 --percentile-metrics ttft,tpot,itl,e2el \
       --metric-percentiles 50,95,99 --save-result --result-dir {{out}} \
-      --result-filename {{payload}}-c{{c}}.json {{ if payload == "wildchat" { "--dataset-name custom --dataset-path out-wildchat.jsonl --custom-output-len 1024" } else if payload == "prefill" { "--dataset-name random --random-input-len 2000 --random-output-len 100" } else { "--dataset-name random --random-input-len 200 --random-output-len 1000" } }}
+      --result-filename {{payload}}-c{{c}}.json {{ if payload == "wildchat" { "--dataset-name custom --dataset-path out-wildchat.jsonl --custom-output-len 1024" } else if payload == "prefix" { "--dataset-name prefix_repetition --prefix-repetition-num-prefixes 5 --prefix-repetition-prefix-len 1536 --prefix-repetition-suffix-len 256 --prefix-repetition-output-len 128" } else if payload == "prefill" { "--dataset-name random --random-input-len 2000 --random-output-len 100" } else { "--dataset-name random --random-input-len 200 --random-output-len 1000" } }}
     echo "{\"file\": \"{{payload}}-c{{c}}\", \"start\": $start, \"end\": $(date +%s)}" >> {{out}}/levels.jsonl

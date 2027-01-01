@@ -5,6 +5,7 @@
 throughput.svg  output tokens/s per concurrency level, one line per payload
 latency.svg     TTFT p95 and TPOT p95 per concurrency level, with the SLOs
 goodput.svg     requests/s served, and served within the SLOs
+memory.svg      KV cache peak and preemptions per concurrency level
 roofline.svg    the GPU roofline with the measured decode and prefill points
 """
 
@@ -20,7 +21,7 @@ from matplotlib.ticker import FuncFormatter  # noqa: E402
 from results import load  # noqa: E402
 
 SLO = {"p95_ttft_ms": 1000, "p95_tpot_ms": 50}  # same as `just bench`
-COLORS = {"wildchat": "#0072B2", "prefill": "#D55E00", "decode": "#009E73"}  # colour-blind safe
+COLORS = {"wildchat": "#0072B2", "prefill": "#D55E00", "decode": "#009E73", "prefix": "#CC79A7"}  # colour-blind safe
 
 PLAIN = FuncFormatter(lambda v, _: f"{v:g}")  # 128, not 2^7
 out = Path(sys.argv[1])
@@ -74,6 +75,17 @@ axes(ax, "requests/s")
 ax.legend(fontsize="small")
 save(fig, "goodput.svg")
 
+fig, panels = plt.subplots(1, 2, figsize=(10, 4))
+for lvl in levels:
+    lvl["kv_peak"] = 100 * max(s.get("vllm:kv_cache_usage_perc", 0) for s in lvl["probe"])
+    lvl["preemptions"] = lvl["counters"].get("vllm:num_preemptions_total", 0)
+for ax, (key, label) in zip(panels, [("kv_peak", "KV cache peak (%)"), ("preemptions", "preemptions")]):
+    for p in payloads:
+        ax.plot(*series(p, key), "o-", color=COLORS[p], label=p)
+    axes(ax, label)
+panels[0].legend()
+save(fig, "memory.svg")
+
 # Roofline of the GPU, with the measured points placed on it. Model: a forward pass
 # does 2 FLOP per weight per token (attention FLOPs ignored) and reads every weight
 # once (2 bytes in BF16), plus the KV cache of each request in the batch.
@@ -83,6 +95,7 @@ save(fig, "goodput.svg")
 GPU = {"name": "A10G", "flops": 125e12, "bandwidth": 600e9}  # FP16 dense, AWS Builder Center
 MODELS = {  # parameters, and KV cache bytes per token: 2 (K, V) x layers x KV heads x head dim x 2 bytes
     "Qwen/Qwen2.5-1.5B-Instruct": {"params": 1.54e9, "kv_per_token": 2 * 28 * 2 * 128 * 2},
+    "Qwen/Qwen3-8B": {"params": 8.19e9, "kv_per_token": 2 * 36 * 8 * 128 * 2},
 }
 PREFILL_TOKENS = 2000  # same as the prefill payload in `just bench`
 DECODE_CONTEXT = 200 + 1000 / 2  # decode payload: 200 in, 1000 out, so 700 tokens on average
@@ -103,7 +116,7 @@ ax.axvline(ridge, color="grey", linestyle=":", label=f"ridge point ({ridge:.0f} 
 decode = [lvl for lvl in levels if lvl["payload"] == "decode"]
 running = [max(s.get("vllm:num_requests_running", 0) for s in lvl["probe"]) or lvl["max_concurrency"] for lvl in decode]
 ax.plot([intensity(b) for b in running], [2 * params * lvl["output_throughput"] / 1e12 for lvl in decode],
-        "o-", color=COLORS["decode"], label="decode, measured (1 to 256 requests running)")
+        "o-", color=COLORS["decode"], label=f"decode, measured ({min(running):.0f} to {max(running):.0f} requests running)")
 first = next((lvl for lvl in levels if lvl["payload"] == "prefill" and lvl["max_concurrency"] == 1), None)
 if first:
     tflops = 2 * params * PREFILL_TOKENS / (first["median_ttft_ms"] / 1000) / 1e12
