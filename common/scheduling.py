@@ -169,7 +169,8 @@ def decode(name, folder, log):
     for c, repeats in sorted(levels.items()):
         results = [json.loads((folder / f"{r['file']}.json").read_text()) for r in repeats]
         tpots = [r["mean_tpot_ms"] for r in results]
-        inside = [s for r in repeats for s in log["probe"] if r["start"] + 2 <= s["t"] <= r["end"] - 2]
+        inside = [s for r in repeats for s in log["probe"] if r["start"] <= s["t"] <= r["end"]
+                  and s.get("vllm:num_requests_running") == c]  # not while the client starts
         timed = [
             p["ms"] for r in repeats for p in log["passes"]
             if r["start"] <= p["t"] <= r["end"] and p["ms"] and not p["ctx_tokens"] and p["gen_requests"] == c
