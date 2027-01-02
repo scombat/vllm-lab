@@ -17,7 +17,7 @@ import matplotlib
 matplotlib.use("svg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-from matplotlib.ticker import FuncFormatter  # noqa: E402
+from matplotlib.ticker import FixedLocator, FuncFormatter, NullFormatter  # noqa: E402
 from scheduling import gaps, jsonl, requests, server, variants  # noqa: E402
 
 COLORS = ["#0072B2", "#56B4E9", "#009E73", "#E69F00", "#D55E00"]  # colour-blind safe
@@ -37,6 +37,13 @@ def save(fig, name):
     plt.close(fig)
 
 
+def in_ms(axis):
+    """Plain numbers on a log axis of durations, instead of 4 x 10^2."""
+    axis.set_major_locator(FixedLocator([30, 40, 60, 100, 200, 300, 500, 1000]))
+    axis.set_major_formatter(PLAIN)
+    axis.set_minor_formatter(NullFormatter())
+
+
 def over_time(name, traces):
     """One panel per budget: {budget: (token times of each request, injection times)}."""
     if not traces:
@@ -51,7 +58,7 @@ def over_time(name, traces):
                     rasterized=True)  # tens of thousands of points: a bitmap inside the SVG
         ax.set_ylabel(f"ITL (ms)\nbudget {budget}")
         ax.set_yscale("log")
-        ax.yaxis.set_major_formatter(PLAIN)
+        in_ms(ax.yaxis)
         ax.grid(alpha=0.3)
     panels[-1, 0].set_xlabel("time (s); dotted lines: a long prompt arrives")
     save(fig, name)
@@ -78,7 +85,7 @@ if mixed:
                 label=f"budget {budget}")
     ax.set_xscale("log")
     ax.set_yscale("log")
-    ax.xaxis.set_major_formatter(PLAIN)
+    in_ms(ax.xaxis)
     ax.yaxis.set_major_formatter(PLAIN)
     ax.set_xlabel("ITL (ms)")
     ax.set_ylabel("share of ITLs at least this long (%)")
@@ -97,7 +104,7 @@ for budget, folder in budgets.items():
 ax.set_xscale("log", base=2)
 ax.set_yscale("log")
 ax.xaxis.set_major_formatter(PLAIN)
-ax.yaxis.set_major_formatter(PLAIN)
+in_ms(ax.yaxis)
 ax.set_xlabel("prompt tokens computed in the pass, beside 8 decodes")
 ax.set_ylabel("GPU time of the pass (ms)")
 ax.grid(alpha=0.3)
