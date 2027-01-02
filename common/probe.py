@@ -7,12 +7,13 @@ gauges and counters we report on (KV cache, preemptions, prefix cache, queue).
 """
 
 import json
+import os
 import subprocess
 import sys
 import time
 import urllib.request
 
-EVERY = 5  # seconds
+EVERY = float(os.environ.get("PROBE_EVERY", 5))  # seconds
 GPU = "utilization.gpu,utilization.memory,memory.used,power.draw"
 VLLM = (
     "vllm:kv_cache_usage_perc",
@@ -21,6 +22,8 @@ VLLM = (
     "vllm:prefix_cache_hits_total",
     "vllm:num_requests_running",
     "vllm:num_requests_waiting",
+    "vllm:request_queue_time_seconds_sum",
+    "vllm:request_queue_time_seconds_count",
 )
 
 
